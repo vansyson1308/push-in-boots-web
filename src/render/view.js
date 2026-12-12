@@ -184,6 +184,7 @@ export class View {
     if (sim.boss) this.boss(sim, sim.boss);
     this.enemies(sim);
     if (o.buddy) this.buddy(sim, o.buddy);
+    if (o.ghost) this.ghost(o.ghost, o.ghostName);
     this.cat(sim);
     this.shots(sim);
     this.bullets(sim);
@@ -575,6 +576,19 @@ export class View {
     }
     if (c.dead) this.spr('hero/ko_stars', c.x, c.y + 1.0 + Math.sin(sim.time * 8) * 0.05, { sc: 1.2, ax: 0.5, ay: 0.5 });
     ctx.globalAlpha = 1;
+  }
+
+  // the friend's cat from a challenge replay: see-through, drawn under the player's own cat
+  ghost(g, name) {
+    const ctx = this.ctx, c = g.cat, muzzle = this.muzzle;
+    if (c.dead) return;
+    ctx.save(); ctx.globalAlpha = 0.38; this.cat(g); ctx.restore();
+    this.muzzle = muzzle;
+    if (name) {
+      ctx.save(); ctx.globalAlpha = 0.75; ctx.font = `800 ${Math.round(this.ppu * 0.3)}px "Baloo 2", system-ui, sans-serif`;
+      ctx.textAlign = 'center'; ctx.fillStyle = '#fff8e0'; ctx.strokeStyle = 'rgba(58,36,20,.8)'; ctx.lineWidth = Math.max(2, this.ppu * 0.06);
+      ctx.strokeText(name, this.sx(c.x), this.sy(c.y + 2.1)); ctx.fillText(name, this.sx(c.x), this.sy(c.y + 2.1)); ctx.restore();
+    }
   }
 
   buddy(sim, b) {

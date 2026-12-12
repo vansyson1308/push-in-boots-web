@@ -11,7 +11,7 @@ import { save, loadSave, persist, resetSave, stageRec, today, daySeed, totalKitt
 import { t, fmt, setLang, detectLang, KITTEN_NAMES } from './i18n.js';
 import { KITTENS } from './sim/sim.js';
 import * as ui from './ui.js';
-import { decodeChallenge, nameOf } from './share.js';
+import { decodeChallenge, nameOf, checkChallenge } from './share.js';
 
 const params = new URLSearchParams(location.search);
 const canvas = document.getElementById('game');
@@ -43,6 +43,7 @@ const app = {
     const rec = stageRec(id);
     this.begin({
       stage: st, mode: 'story', seed: st.seed, opts: { ...this.upgrades(), opened: rec.cages || [] },
+      ghost: this.challenge && this.challenge.mode === 's' && this.challenge.key === id ? this.challenge.ghost : null,
       onEnd: (res) => this.endStage(res),
     });
     save.data.last = id; persist();
@@ -57,8 +58,8 @@ const app = {
     ui.clearUi(); this.screen = 'loading';
     if (!(await this.loadArt(st.world))) return;
     this.arena = { mode, key: String(key), challenge: challenge || null, day: today() };
-    this.begin({ stage: st, mode, seed, opts: { pressure: 0, tank: 0, hearts: 3, magnet: 0 }, onEnd: (res) => this.endArena(res),
-      rival: challenge ? { name: nameOf(challenge.name), score: challenge.score } : null });
+    this.begin({ stage: st, mode, seed, key: String(key), opts: { pressure: 0, tank: 0, hearts: 3, magnet: 0 }, onEnd: (res) => this.endArena(res),
+      rival: challenge ? { name: nameOf(challenge.name), score: challenge.score } : null, ghost: challenge ? challenge.ghost : null });
   },
 
   async loadArt(world) {
@@ -205,7 +206,12 @@ async function bootGame() {
   }
   app.data = prepareStages(A.stageData);
   const c = params.get('c');
-  if (c) { app.challenge = decodeChallenge(c); history.replaceState(null, '', location.pathname); }
+  if (c) {
+    app.challenge = decodeChallenge(c);
+    const r = new URLSearchParams(location.hash.slice(1)).get('r');
+    if (app.challenge) await checkChallenge(app.challenge, r, app.data, daySeed, makeArena);
+    history.replaceState(null, '', location.pathname);
+  }
   boot.classList.add('tap'); note.textContent = t('title_tap');
   document.getElementById('boot-tag').textContent = t('tagline');
   window.pibReady = true;

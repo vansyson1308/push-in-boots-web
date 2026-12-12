@@ -2,6 +2,7 @@
 // in the URL, every field is validated, and names come from a word list (never free text).
 import { t, fmt, fmtTime, getLang } from './i18n.js';
 import { BLASTER_ORDER } from './sim/tune.js';
+import { replayFromText, replaySetup, verifyReplay } from './sim/replay.js';
 
 const ADJ = { en: ['Brave', 'Sneaky', 'Soggy', 'Mighty', 'Sleepy', 'Lucky', 'Dizzy', 'Fluffy', 'Speedy', 'Grumpy', 'Jolly', 'Wobbly', 'Daring', 'Cosy', 'Zippy', 'Noble'],
   vi: ['Gan Dạ', 'Lén Lút', 'Ướt Nhẹp', 'Oai Hùng', 'Mê Ngủ', 'May Mắn', 'Chóng Mặt', 'Bông Xù', 'Tốc Độ', 'Cau Có', 'Vui Vẻ', 'Lắc Lư', 'Liều Lĩnh', 'Ấm Áp', 'Nhanh Nhảu', 'Cao Quý'] };
@@ -29,11 +30,37 @@ export function decodeChallenge(str) {
   if (p[1] === 's' && !/^[1-3]-[1-5]$/.test(key)) return null;
   return { mode: p[1], key, score: int(p[3], 0, 9999999), chain: int(p[4], 0, 999), pushed: int(p[5], 0, 9999), name: int(p[6], 0, 999999), jet: JETS[int(p[7], 0, JETS.length - 1)] };
 }
-export function challengeUrl(c) {
+export function challengeUrl(c, replayText) {
   const u = new URL(location.href);
   u.search = ''; u.hash = '';
   u.searchParams.set('c', encodeChallenge(c));
+  if (replayText) u.hash = 'r=' + replayText;   // the hash part of a link is never sent to a server
   return u.toString();
+}
+
+// Read the replay from a challenge link and play it back here. The friend's score becomes
+// verified, corrected to what the replay really scores, or stays an unchecked claim.
+export async function checkChallenge(ch, replayText, data, daySeed, makeArena) {
+  ch.proof = 'none';
+  if (!replayText) return ch;
+  try {
+    const rec = await replayFromText(replayText, ch.mode === 's' ? ch.key : undefined);
+    if (rec.head.mode !== ch.mode || rec.head.key !== ch.key) return ch;
+    const setup = replaySetup(rec, data, daySeed, makeArena);
+    if (!setup) return ch;
+    const v = verifyReplay(setup.stage, setup.seed, rec);
+    if (v.status === 'other-rules') { ch.proof = 'old'; return ch; }
+    ch.ghost = rec;
+    if (v.score === ch.score) ch.proof = 'ok';
+    else { ch.proof = 'fixed'; ch.claimed = ch.score; ch.score = v.score; ch.chain = v.chain; ch.pushed = v.pushed; }
+  } catch (e) { /* a broken replay leaves the claim unchecked */ }
+  return ch;
+}
+export function proofLine(ch) {
+  if (ch.proof === 'ok') return t('proof_ok');
+  if (ch.proof === 'fixed') return t('proof_fixed', fmt(ch.score));
+  if (ch.proof === 'old') return t('proof_old');
+  return t('proof_none');
 }
 
 function img(src) { return new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; }); }

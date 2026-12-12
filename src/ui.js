@@ -5,7 +5,8 @@ import { KITTENS } from './sim/sim.js';
 import { rankFor, nextRankAt } from './stages.js';
 import { JETS } from './render/view.js';
 import { play as sfx } from './audio.js';
-import { nameOf, drawCard, shareCard, downloadCard, challengeUrl } from './share.js';
+import { nameOf, drawCard, shareCard, downloadCard, challengeUrl, proofLine } from './share.js';
+import { replayToText } from './sim/replay.js';
 
 const $ui = () => document.getElementById('ui');
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -139,7 +140,7 @@ export function showStageCard(app, id) {
 
 export function showArenaCard(app, mode, challenge) {
   const d = save.data, daily = mode === 'daily', counted = daily && d.daily.date !== today() && !challenge;
-  const ch = challenge ? `<div class="news">${im('icon_ribbon')}<span><b>${t('challenge_from', esc(nameOf(challenge.name)))}</b><br>${t('challenge_beat', fmt(challenge.score), challenge.chain)}</span></div>` : '';
+  const ch = challenge ? `<div class="news">${im('icon_ribbon')}<span><b>${t('challenge_from', esc(nameOf(challenge.name)))}</b><br>${t('challenge_beat', fmt(challenge.score), challenge.chain)}<br><small class="proof ${challenge.proof}">${esc(proofLine(challenge))}</small></span></div>` : '';
   return modal(`
     <h2>${t(mode)}</h2>
     ${ch}
@@ -284,7 +285,7 @@ export function showResults(app, res, info) {
     map: (b, el) => { closeModal(el); app.toMap(res.stageId); },
     retry: (b, el) => { closeModal(el); app.startStage(res.stageId); },
     next: (b, el) => { closeModal(el); app.afterStage(res.stageId, next); },
-    share: () => showShare(app, { mode: 's', key: res.stageId, score: res.score, chain: res.chain, pushed: res.pushed, time: res.time }),
+    share: () => showShare(app, { mode: 's', key: res.stageId, score: res.score, chain: res.chain, pushed: res.pushed, time: res.time }, res.rec),
   });
 }
 
@@ -311,14 +312,16 @@ export function showArenaResults(app, res, info) {
     </div>`, {
     map: (b, el) => { closeModal(el); app.toMap(); },
     retry: (b, el) => { closeModal(el); app.startArena(res.mode, null, info.seedKey); },
-    share: () => showShare(app, { mode: daily ? 'd' : 'e', key: info.seedKey, score: res.score, chain: res.chain, pushed: res.pushed, time: daily ? 0 : res.time }),
+    share: () => showShare(app, { mode: daily ? 'd' : 'e', key: info.seedKey, score: res.score, chain: res.chain, pushed: res.pushed, time: daily ? 0 : res.time }, res.rec),
   });
 }
 
-export function showShare(app, c) {
+export function showShare(app, c, rec) {
   const d = save.data;
   const data = { ...c, name: d.name, jet: d.jet, buddy: d.buddy };
-  const url = challengeUrl(data);
+  let url = challengeUrl(data);
+  // the link carries the run itself, so a friend's device can replay it and check the score
+  if (rec && !rec.full) replayToText(rec).then((txt) => { url = challengeUrl(data, txt); }, () => {});
   const key = c.mode === 'd' ? 'share_text_daily' : c.mode === 'e' ? 'share_text_endless' : 'share_text_story';
   const text = t(key, c.pushed, fmt(c.score), c.chain, c.mode === 'e' ? fmtTime(c.time) : c.key);
   const m = modal(`
@@ -343,6 +346,7 @@ export function showChallenge(app, ch) {
     return modal(`
       <h2>${t('challenge_from', esc(nameOf(ch.name)))}</h2>
       <p class="center">${ch.key} · ${t('challenge_beat', fmt(ch.score), ch.chain)}</p>
+      <p class="center proof ${ch.proof}"><small>${esc(proofLine(ch))}</small></p>
       <div class="row" style="margin-top:.8em"><button class="btn plain" data-act="close">${t('close')}</button>
       ${stageUnlocked(app, ch.key) ? `<button class="btn green big" data-act="go">${t('accept')}</button>` : `<span class="muted">${t('need_stars')}</span>`}</div>`,
     { close: (b, el) => { closeModal(el); app.challenge = null; }, go: (b, el) => { closeModal(el); app.startStage(ch.key); } });

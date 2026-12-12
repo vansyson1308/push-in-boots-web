@@ -6,6 +6,7 @@ import { buildWorld, stepPlatforms, moveBody, groundY, floorBelow } from './worl
 import { spawnEnemy, stepEnemies, hitEnemy } from './enemies.js';
 import { makeBoss, stepBoss, hitBoss } from './boss.js';
 import { stepDirector } from './arena.js';
+import { atan2, cos, hypot, sin } from './dmath.js';
 
 export const KITTENS = ['biscuit', 'socks', 'mochi', 'luna', 'inky', 'maple', 'pip', 'nugget', 'pepper', 'pudding', 'clover'];
 
@@ -149,7 +150,7 @@ export class Sim {
     let ax = c.face, ay = 0;
     if (my > 0.5) { ay = 1; ax = mx ? c.face : 0; }
     else if (my < -0.5 && !c.grounded) { ay = -1; ax = mx ? c.face : 0; }
-    const al = Math.hypot(ax, ay); c.ax = ax / al; c.ay = ay / al;
+    const al = hypot(ax, ay); c.ax = ax / al; c.ay = ay / al;
 
     // run
     const top = CAT.run * (c.rush > 0 ? CAT.rushSpeed : 1);
@@ -240,7 +241,7 @@ export class Sim {
     const B = BLASTERS[c.blaster], range = B.speed * B.life + 0.6;
     const ox = c.x, oy = c.y + (c.prone ? 0.3 : 0.85);
     const test = (x, y) => {
-      const dx = x - ox, dy = y - oy, d = Math.hypot(dx, dy);
+      const dx = x - ox, dy = y - oy, d = hypot(dx, dy);
       if (d > range || d < 0.01) return false;
       return (dx * c.ax + dy * c.ay) / d > 0.9;
     };
@@ -257,12 +258,12 @@ export class Sim {
   shoot(c, B) {
     const up = this.opts.pressure;
     const mx = c.x + c.ax * 0.8, my = c.y + (c.prone ? 0.3 : 0.86) + c.ay * 0.7;
-    let ang = Math.atan2(c.ay, c.ax);
+    let ang = atan2(c.ay, c.ax);
     // a little aim assist toward the nearest goblin near the line of fire
     let best = 0.24, off = 0;
     for (const e of this.enemies) {
       if (e.state === 'gone' || !e.active) continue;
-      const a = Math.atan2(e.y + e.h * 0.55 - my, e.x - mx), d = Math.hypot(e.x - mx, e.y - my);
+      const a = atan2(e.y + e.h * 0.55 - my, e.x - mx), d = hypot(e.x - mx, e.y - my);
       let da = a - ang; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
       if (Math.abs(da) < best && d < B.speed * B.life + 1 && d > 0.8) { best = Math.abs(da); off = da; }
     }
@@ -271,7 +272,7 @@ export class Sim {
     for (let i = 0; i < B.pellets; i++) {
       const sp = B.pellets > 1 ? ((i / (B.pellets - 1)) - 0.5) * B.spread : 0;
       let a = ang + (sp + this.rng.range(-B.jitter, B.jitter)) * Math.PI / 180;
-      let vx = Math.cos(a) * B.speed, vy = Math.sin(a) * B.speed;
+      let vx = cos(a) * B.speed, vy = sin(a) * B.speed;
       if (B.loft && c.ay === 0) vy += B.speed * B.loft;
       this.shots.push({
         x: mx, y: my, px: mx, py: my, vx: vx + c.vx * 0.35, vy, life: B.life, age: 0, kind: c.blaster, r: B.r, grav: B.grav,
@@ -363,6 +364,7 @@ export class Sim {
     }
     if (ch.n >= SCORE.slowmoAt && (ch.n === SCORE.slowmoAt || ch.n % 4 === 0)) this.slowT = 0.5;
     this.ev('ko', { x: e.x, y: e.y + e.h * 0.5, cause, pts, n: ch.n, type: e.type, mult: ch.mult });
+    if (ch.n >= 3) this.freeze = Math.max(this.freeze, 0.035);   // a beat of hit-stop on a chain (part of the run, so replays keep it)
     // the goblins stole the farm's coins: every one you wash out gives some back, more on a long chain
     if (!this.stage.arena) this.dropCoins(e.x, e.y + e.h * 0.5, e.loot ? 14 : 1 + (ch.n >= 5 ? 1 : 0) + (cause === 'dunked' ? 1 : 0));
   }
@@ -394,7 +396,7 @@ export class Sim {
       s.age += dt; s.life -= dt; s.vy -= s.grav * dt; s.x += s.vx * dt; s.y += s.vy * dt;
       let dead = s.life <= 0;
       const pb = s.age < POINT_BLANK.age ? POINT_BLANK.push : 1;
-      const dirx = Math.sign(s.vx) || 0, sp = Math.hypot(s.vx, s.vy) || 1;
+      const dirx = Math.sign(s.vx) || 0, sp = hypot(s.vx, s.vy) || 1;
       const imp = { dmg: s.dmg, px: (s.vx / sp) * s.push * pb, py: (s.vy / sp) * s.push * pb, cause: 'washed', kind: s.kind, x: s.x, y: s.y };
       if (!dead) {
         for (const so of w.solids) {
@@ -424,7 +426,7 @@ export class Sim {
       if (!dead) {
         for (const h of this.hazards) {
           if (h.kind !== 'hay') continue;
-          if (Math.hypot(s.x - h.x, s.y - (h.y + h.r)) < h.r + s.r) {
+          if (hypot(s.x - h.x, s.y - (h.y + h.r)) < h.r + s.r) {
             h.vx += imp.px / h.mass; h.flash = 0.1; dead = !s.pierce;
             this.ev('hit', { x: s.x, y: s.y, kind: s.kind, heavy: true }); break;
           }
@@ -432,7 +434,7 @@ export class Sim {
       }
       if (!dead) {
         for (const b of this.bullets) {
-          if (!b.shootable || Math.hypot(s.x - b.x, s.y - b.y) > b.r + s.r + 0.1) continue;
+          if (!b.shootable || hypot(s.x - b.x, s.y - b.y) > b.r + s.r + 0.1) continue;
           if (b.kind === 'bomb') { b.vx += imp.px / 0.45; b.vy += imp.py / 0.45 + 2.5; b.returned = true; }
           else { b.dead = true; this.ev('hit', { x: b.x, y: b.y, kind: s.kind }); }
           dead = !s.pierce; break;
@@ -451,11 +453,11 @@ export class Sim {
     for (const e of this.enemies) {
       if (e.state === 'gone' || !e.active) continue;
       const dx = e.x - x, dy = e.y + e.h * 0.5 - y;
-      if (Math.hypot(dx, dy) < r + e.hw) hitEnemy(this, e, { dmg, px: Math.sign(dx || 1) * push * 0.35, py: push, cause: 'washed', kind: 'fizz', blast: true, x, y });
+      if (hypot(dx, dy) < r + e.hw) hitEnemy(this, e, { dmg, px: Math.sign(dx || 1) * push * 0.35, py: push, cause: 'washed', kind: 'fizz', blast: true, x, y });
     }
-    for (const p of this.pickups) if (!p.open && !p.taken && Math.hypot(p.x - x, p.y + 0.5 - y) < r + 0.4) this.damageContainer(p, dmg);
-    for (const h of this.hazards) if (h.kind === 'hay' && Math.hypot(h.x - x, h.y - y) < r + h.r) { h.vy = 6; h.vx += Math.sign(h.x - x || 1) * 3; }
-    for (const b of this.bullets) if (b.kind === 'bomb' && Math.hypot(b.x - x, b.y - y) < r) { b.vy = 8; b.vx += Math.sign(b.x - x || 1) * 4; b.returned = true; }
+    for (const p of this.pickups) if (!p.open && !p.taken && hypot(p.x - x, p.y + 0.5 - y) < r + 0.4) this.damageContainer(p, dmg);
+    for (const h of this.hazards) if (h.kind === 'hay' && hypot(h.x - x, h.y - y) < r + h.r) { h.vy = 6; h.vx += Math.sign(h.x - x || 1) * 3; }
+    for (const b of this.bullets) if (b.kind === 'bomb' && hypot(b.x - x, b.y - y) < r) { b.vy = 8; b.vx += Math.sign(b.x - x || 1) * 4; b.returned = true; }
     if (this.boss && this.boss.state === 'fight') hitBoss(this, this.boss, { x, y, r }, { dmg: dmg * 1.5, px: push, py: 0, kind: 'fizz' });
     for (const so of this.world.solids) if (so.kind === 'gate' && !so.dead && x > so.x0 - r && x < so.x1 + r && y < so.y1 + r) this.damageSolid(so, dmg * 1.5);
   }
@@ -513,13 +515,13 @@ export class Sim {
     this.ev('explode', { x, y, r });
     for (const e of this.enemies) {
       if (e.state === 'gone' || !e.active) continue;
-      const dx = e.x - x, dy = e.y + e.h * 0.5 - y, d = Math.hypot(dx, dy);
+      const dx = e.x - x, dy = e.y + e.h * 0.5 - y, d = hypot(dx, dy);
       if (d < r + e.hw) hitEnemy(this, e, { dmg: PUSH.bombDmg, px: Math.sign(dx || 1) * PUSH.bombPush * 0.8, py: PUSH.bombPush * 0.6, cause: 'kaboom', kind: 'bomb', blast: true, x, y });
     }
     const c = this.cat;
-    if (!opts.friendly && Math.hypot(c.x - x, c.y + 0.7 - y) < r * 0.72) this.hurtCat(Math.sign(c.x - x) || 1, 'bomb');
-    for (const b of this.bullets) if (b.kind === 'bomb' && !b.dead && Math.hypot(b.x - x, b.y - y) < r) b.fuse = Math.min(b.fuse, 0.12);
-    for (const p of this.pickups) if (!p.open && !p.taken && Math.hypot(p.x - x, p.y + 0.5 - y) < r + 0.3) this.damageContainer(p, 9);
+    if (!opts.friendly && hypot(c.x - x, c.y + 0.7 - y) < r * 0.72) this.hurtCat(Math.sign(c.x - x) || 1, 'bomb');
+    for (const b of this.bullets) if (b.kind === 'bomb' && !b.dead && hypot(b.x - x, b.y - y) < r) b.fuse = Math.min(b.fuse, 0.12);
+    for (const p of this.pickups) if (!p.open && !p.taken && hypot(p.x - x, p.y + 0.5 - y) < r + 0.3) this.damageContainer(p, 9);
     for (const so of this.world.solids) if (so.kind === 'gate' && !so.dead && x > so.x0 - r && x < so.x1 + r && y < so.y1 + r) this.damageSolid(so, 5);
     if (this.boss && this.boss.state === 'fight') hitBoss(this, this.boss, { x, y, r }, { dmg: 9, px: 6, py: 0, kind: 'bomb' });
   }
@@ -606,7 +608,7 @@ export class Sim {
         }
       }
       if (c.dead) continue;
-      const dx = c.x - p.x, dy = c.y + 0.7 - p.y, d = Math.hypot(dx, dy);
+      const dx = c.x - p.x, dy = c.y + 0.7 - p.y, d = hypot(dx, dy);
       if (p.home != null) {                         // a coin shaken loose from a goblin: pops up, then flies to the cat
         if (p.home > 0) { p.home -= dt; p.vy -= 22 * dt; p.x += p.vx * dt; p.y += p.vy * dt; continue; }
         const sp = 16 + (0 - p.home) * 30; p.home -= dt;

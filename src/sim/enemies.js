@@ -2,6 +2,7 @@
 // loses its grip it becomes a tumbling projectile that takes its friends with it.
 import { ENEMIES, PUSH } from './tune.js';
 import { moveBody, floorBelow, groundY } from './world.js';
+import { hypot, sin } from './dmath.js';
 
 export function spawnEnemy(s, type, x, y, o = {}) {
   const D = ENEMIES[type], hp = D.hp * (s.hpScale || 1);
@@ -224,7 +225,7 @@ export function stepEnemies(s, dt) {
         faceCat();
         const tx = adx > 0.6 && ok && (vis || e.lock || adx < s.viewW) ? Math.sign(dx) * ENEMIES.balloon.speed : 0;
         e.vx += (tx - e.vx) * Math.min(1, dt * 2.5);
-        const ty = e.homeY + Math.sin(e.anim * 1.7) * 0.25;
+        const ty = e.homeY + sin(e.anim * 1.7) * 0.25;
         e.vy += ((ty - e.y) * 6 - e.vy * 3) * dt;
         e.x += e.vx * dt; e.y += e.vy * dt;
         if (e.state === 'walk') { if (ok && vis && adx < 1.6 && e.cd <= 0) { e.state = 'tell'; e.t = 0; s.ev('tell', { x: e.x, y: e.y, kind: 'drop' }); } }
@@ -280,7 +281,7 @@ function stepTumble(s, e, dt) {
     }
     e.vx = -vx0 * 0.35; e.spin *= -0.6;
   }
-  const speed = Math.hypot(e.vx, e.vy);
+  const speed = hypot(e.vx, e.vy);
   if (speed > 3) {
     for (const o of s.enemies) {
       if (o === e || !o.active || o.delay > 0 || o.state === 'gone' || o.state === 'tumble' || e.bowled.includes(o.id)) continue;

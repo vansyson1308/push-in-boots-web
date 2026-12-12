@@ -3,7 +3,7 @@
 // Everything else it fetches is cached as it is used and refreshed in the background.
 // Bump VERSION with every release: a new version installs into a fresh cache, so scripts and
 // sprite sheets from different releases are never mixed.
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const CACHE = 'push-in-boots-' + VERSION;
 const SHELL = [
   "./",
@@ -162,7 +162,9 @@ const SHELL = [
   "src/sim/arena.js",
   "src/sim/boss.js",
   "src/sim/bot.js",
+  "src/sim/dmath.js",
   "src/sim/enemies.js",
+  "src/sim/replay.js",
   "src/sim/rng.js",
   "src/sim/sim.js",
   "src/sim/tune.js",

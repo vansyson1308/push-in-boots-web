@@ -1,5 +1,6 @@
 // One play session: runs the simulation at a fixed step and turns its events into juice.
 import { Sim, DT } from './sim/sim.js';
+import { Recorder, Player, quantize, quantizeView, finalScore } from './sim/replay.js';
 import { SPLASH, VIEW_H } from './sim/tune.js';
 import { floorBelow } from './sim/world.js';
 import { Fx } from './render/fx.js';
@@ -21,7 +22,11 @@ export class Play {
     this.view = view; this.input = input; this.cfg = cfg;
     this.prefs = cfg.prefs;
     this.fx = new Fx(); this.fx.reduced = !cfg.prefs.effects;
-    this.sim = new Sim(cfg.stage, { ...cfg.opts, mode: cfg.mode, seed: cfg.seed, viewW: view.viewW, autoFire: cfg.prefs.autoFire });
+    const autoFire = !!cfg.prefs.autoFire && input.device === 'touch';
+    this.sim = new Sim(cfg.stage, { ...cfg.opts, mode: cfg.mode, seed: cfg.seed, viewW: quantizeView(view.viewW), autoFire });
+    // every step is recorded so the result can travel as a replay that anyone can check
+    this.rec = new Recorder({ mode: { story: 's', daily: 'd', endless: 'e' }[cfg.mode], key: cfg.key || cfg.stage.id, stage: cfg.stage,
+      opts: { ...cfg.opts, viewW: this.sim.opts.viewW, autoFire } });
     view.jet = JETS[cfg.jet] || JETS.blue;
     this.acc = 0; this.paused = false; this.ended = false; this.trauma = 0; this.shake = [0, 0];
     this.hurtFlash = 0; this.heartPop = 0; this.scoreShown = 0; this.scorePop = 0; this.coinShown = 0; this.chainPop = 0;
@@ -30,6 +35,8 @@ export class Play {
     this.preKittens = (cfg.opts.opened || []).length; this.lastKitten = null;
     this.buddy = cfg.buddy ? { name: cfg.buddy, x: this.sim.cat.x - 1, y: this.sim.cat.y, vy: 0, face: 1, anim: 0, moving: false } : null;
     this.seen = cfg.seen || new Set();
+    // a friend's verified run, played back step for step beside this one
+    this.ghost = cfg.ghost ? new Player(cfg.stage, cfg.seed, cfg.ghost) : null;
     this.jumped = false; this.fired = false;
     this.moment = null;                    // the best chain of the run, for the share card
     music(cfg.stage.kind === 'boss' ? 'music_stage' : 'music_stage');
@@ -53,16 +60,17 @@ export class Play {
     if (this.paused || this.ended) return;
     const sim = this.sim, inp = this.input.read();
     if (inp.pause) { this.cfg.onPause && this.cfg.onPause(); return; }
-    sim.opts.viewW = this.view.viewW;
-    sim.opts.autoFire = this.prefs.autoFire && this.input.device === 'touch';
-    if (inp.special && sim.bigSplash()) { /* event handled below */ }
+    const rec = this.rec, step = quantize(inp);
+    sim.opts.viewW = quantizeView(this.view.viewW); rec.set('viewW', sim.opts.viewW);
+    sim.opts.autoFire = !!this.prefs.autoFire && this.input.device === 'touch'; rec.set('autoFire', sim.opts.autoFire);
+    if (inp.special && sim.bigSplash()) rec.splash();
     let scale = 1;
     if (sim.slowT > 0) { sim.slowT -= real; scale = 0.32; }
     musicRate(sim.slowT > 0 ? 0.8 : sim.cat.rush > 0 ? 1.12 : 1);
     this.acc += Math.min(real, 0.1) * scale;
     let n = 0;
     while (this.acc >= DT && n < 6) {
-      sim.step(inp); this.acc -= DT; n++;
+      sim.step(step); rec.step(step); if (this.ghost) this.ghost.step(); this.acc -= DT; n++;
       if (sim.events.length) { for (const e of sim.events) this.on(e); sim.events.length = 0; }
       this.ambient(DT);
     }
@@ -90,12 +98,11 @@ export class Play {
   }
 
   result() {
-    const sim = this.sim, st = sim.stage, win = sim.outcome === 'win';
+    const sim = this.sim, st = sim.stage;
     const time = sim.time;
-    const timeBonus = win && sim.mode === 'story' ? Math.max(0, Math.round((st.par_seconds - time) * 20)) : 0;
-    const noKo = win && sim.mode === 'story' && sim.kos === 0 ? 1500 : 0;
+    const { score, base, timeBonus, noKo } = finalScore(sim);
     return {
-      outcome: sim.outcome, mode: sim.mode, stageId: st.id, score: sim.score + timeBonus + noKo, base: sim.score, timeBonus, noKo,
+      outcome: sim.outcome, mode: sim.mode, stageId: st.id, score, base, timeBonus, noKo, rec: this.rec.data(),
       coins: sim.coins, time, chain: sim.chain.best, pushed: sim.pushed, kos: sim.kos, kittens: sim.kittens.slice(), cages: sim.cageCount,
       sacks: sim.sacks, sackCount: sim.sackCount, causes: { ...sim.causes }, moment: this.moment,
     };
@@ -104,7 +111,8 @@ export class Play {
   draw() {
     const v = this.view, sim = this.sim;
     v.begin(sim, this.shake);
-    v.drawWorld(sim, this.fx, { buddy: this.buddy });
+    const g = this.ghost && !this.ghost.done ? this.ghost.sim : null;
+    v.drawWorld(sim, this.fx, { buddy: this.buddy, ghost: g, ghostName: g && this.cfg.rival ? this.cfg.rival.name : '' });
     v.end();
     drawHud(v, this);
   }
@@ -148,7 +156,6 @@ export class Play {
         fx.text(label + '+' + fmt(e.pts), e.x, e.y + 0.7, { size: 0.36 + Math.min(0.3, e.n * 0.02), c: e.cause === 'washed' ? '#fff8e0' : '#ffd24a' });
         this.scorePop = 1; this.chainPop = 1;
         if (e.n >= 2) for (const n of CALL) if (e.n === n) { this.setCallout(t('chain_' + n), `hsl(${Math.max(0, 48 - n * 4)},100%,64%)`, 1 + Math.min(0.5, n * 0.03)); break; }
-        if (e.n >= 3) sim.freeze = Math.max(sim.freeze, 0.035);
         if (e.n >= 5) vibrate(18);
         if (!this.moment || e.n > this.moment.n) this.moment = { n: e.n, time: sim.time };
         break;
