@@ -2,6 +2,7 @@
 // and it can demo the game with ?bot=1. It only sees what a player sees and only presses buttons.
 import { floorBelow, groundY } from './world.js';
 import { SPLASH } from './tune.js';
+import { hypot } from './dmath.js';
 
 export class Bot {
   constructor() { this.jumpHold = 0; this.release = 0; this.stuckT = 0; this.lastX = 0; this.lastY = 0; this.t = 0; this.backT = 0; this.queued = 0; }
@@ -17,7 +18,7 @@ export class Bot {
     const tap = () => this.press(16);
     const alive = sim.enemies.filter((e) => e.active && e.delay <= 0 && e.state !== 'gone' && e.state !== 'tumble');
     let near = null, nd = 1e9;
-    for (const e of alive) { const d = Math.hypot(e.x - c.x, (e.y - c.y) * 1.5); if (d < nd) { nd = d; near = e; } }
+    for (const e of alive) { const d = hypot(e.x - c.x, (e.y - c.y) * 1.5); if (d < nd) { nd = d; near = e; } }
 
     if (sim.climb) return this.climb(sim, near, nd);
 

@@ -49,6 +49,10 @@ then open <http://localhost:8080>. The repository is also a ready-to-serve GitHu
 - **Endless Stampede:** hold the island for as long as you can.
 - **Share and challenge:** every result can become a picture and a link. Opening the link drops
   a friend into the same seed with your score to beat. There is no server and no account.
+- **Verified challenges and ghosts:** the link carries the run itself (every button press, under
+  1 KB for a daily). The friend's browser replays it in about a tenth of a second and shows
+  whether the score is real, corrects it if it was edited, and then lets them race your cat as a
+  see-through ghost. See [Replays](#replays).
 - **No lives, no timers, no ads.** Knocked out? You are back at the last flag in a second.
 - English and Vietnamese. Keyboard, mouse, touch and gamepad. Installable, works offline.
 
@@ -96,6 +100,27 @@ clean cache.
 
 Handy URL switches for testing: `?play=2-3` starts a stage directly, `?arena=daily` or
 `?arena=endless` starts an arena run, `?bot=1` lets the bot play, `?lang=vi` forces a language.
+
+## Replays
+
+`src/sim/` is deterministic, so a run is fully described by its seed, the loadout and the input
+on each 1/60 s step. `src/sim/replay.js` records that while you play and packs it into the
+challenge link's `#r=` part (run-length coded, deflated, base64url). The `#` part of a URL is
+never sent to a server.
+
+- **Same result in every browser.** The ECMAScript spec lets each engine compute `Math.sin`,
+  `Math.cos`, `Math.atan2` and `Math.hypot` its own way, and one bit of difference is enough for
+  a replay to drift. The simulation uses `src/sim/dmath.js` instead, built only from `+ - * /`
+  and `Math.sqrt`, which every engine computes exactly. A test fails if the simulation calls an
+  engine-specific maths function again.
+- **What is fed is what is recorded.** Analog sticks reach the simulation in steps of 1/8, the
+  view width in steps of 1/64 unit, and the chain hit-stop now lives inside the simulation.
+- **Checks.** A replay recorded under other rules (retuned numbers or stages) is reported as
+  "made on another version", never as a cheat. A replay whose score differs from the claim
+  replaces the claim. Malformed links are rejected and leave the plain claim unchecked.
+
+Measured with the bot: a daily run is 492 to 821 characters in the link and replays in 36 to
+111 ms in Node; story stages are 248 to 995 characters.
 
 ## Assets
 

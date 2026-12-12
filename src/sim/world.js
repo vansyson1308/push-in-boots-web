@@ -1,3 +1,4 @@
+import { cos } from './dmath.js';
 // Terrain: solid boxes (ground columns, walls, gates) and thin one-way platforms.
 export function buildWorld(stage) {
   const solids = [], plats = [];
@@ -15,7 +16,7 @@ export function buildWorld(stage) {
 export function stepPlatforms(w, time, dt) {
   for (const p of w.plats) {
     if (p.kind === 'moving') {
-      const k = 0.5 - 0.5 * Math.cos((time / p.period) * Math.PI * 2);
+      const k = 0.5 - 0.5 * cos((time / p.period) * Math.PI * 2);
       const nx = p.bx + p.dx * k, ny = p.by + p.dy * k;
       p.vx = (nx - p.x0) / dt; p.vy = (ny - p.y) / dt;
       p.x0 = nx; p.x1 = nx + p.w; p.y = ny;
